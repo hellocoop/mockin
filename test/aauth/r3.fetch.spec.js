@@ -16,7 +16,7 @@
 // httpsig verifier can resolve the signing key by id+dwk).
 
 import { expect } from 'chai'
-import { verify as httpsigVerify } from '@hellocoop/httpsig'
+import { verify as httpsigVerify, createKeyResolver } from '@hellocoop/httpsig'
 
 import { fetchR3Document } from '../../src/aauth/r3.js'
 import { publicJwk, kid as MOCKIN_KID } from '../../src/aauth/keys.js'
@@ -135,13 +135,15 @@ describe('aauth/r3.fetchR3Document — signed R3 fetch', function () {
         expect(captured).to.not.be.null
 
         const url = new URL(R3_URI)
+        // httpsig >= 2.7 resolves jwks_uri keys over HTTPS only, and the
+        // test ISSUER is http://127.0.0.1:3333.
         const verifyResult = await httpsigVerify({
             method: 'GET',
             authority: url.host,
             path: url.pathname,
             query: '',
             headers: captured.headers,
-        })
+        }, { keyResolver: createKeyResolver({ requireHttps: false }) })
 
         expect(verifyResult.verified, verifyResult.error).to.equal(true)
         expect(verifyResult.keyType).to.equal('jwks_uri')

@@ -6,8 +6,13 @@
 // -11 renamed `token_endpoint` to `auth_token_endpoint` and made
 // `person_token_endpoint` REQUIRED of every PS. Both are published here;
 // @aauth/bootstrap 2.0.0 hard-fails against a PS missing either.
+//
+// accept_signature_algs (§Metadata Documents) has the same semantics as
+// Accept-Signature-Alg and is the same list (algorithms.js), as Wallet
+// publishes it.
 
 import { ISSUER } from '../config.js'
+import { ACCEPTED_JWT_ALGS } from './algorithms.js'
 
 export const metadata = async (req, res) => {
     res.header('Content-Type', 'application/json')
@@ -32,5 +37,6 @@ export const metadata = async (req, res) => {
         interaction_endpoint: `${ISSUER}/aauth/consent`,
         reach_endpoint: `${ISSUER}/aauth/interaction`,
         bootstrap_endpoint: `${ISSUER}/aauth/bootstrap`,
+        accept_signature_algs: [...ACCEPTED_JWT_ALGS],
     })
 }

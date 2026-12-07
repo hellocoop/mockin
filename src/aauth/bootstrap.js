@@ -49,6 +49,24 @@ const ACCEPT_SIG_SCHEME = generateAcceptSignatureSchemeHeader(['hwk', 'jwt'])
 
 const BOOTSTRAP_TOKEN_TTL = 300 // 5 minutes
 
+// The public members of each key type (RFC 7638 §3.2; RFC 9964 for AKP).
+// The hwk parameters are the whole JWK, so anything else is dropped.
+const PUBLIC_MEMBERS = {
+    OKP: ['crv', 'x'],
+    EC: ['crv', 'x', 'y'],
+    RSA: ['n', 'e'],
+    AKP: ['pub'],
+}
+
+function minimalPublicJwk(jwk) {
+    const members = PUBLIC_MEMBERS[jwk.kty]
+    if (!members) return null
+    const out = { kty: jwk.kty }
+    for (const m of members) out[m] = jwk[m]
+    out.alg = jwk.alg
+    return out
+}
+
 export async function issueBootstrapToken({ agent_server, ephemeral_jwk }) {
     const iat = Math.floor(Date.now() / 1000)
     const payload = {
@@ -136,13 +154,19 @@ export const bootstrap = async (req, reply) => {
             'bootstrap requires hwk or jwt Signature-Key scheme',
         )
     }
-    // Keep cnf.jwk minimal — { kty, crv, x, alg }. httpsig 2.0 (RFC 9864)
-    // requires every JWK to carry a fully-specified alg; the hwk scheme now
-    // transmits it, so sigResult.publicKey.alg is e.g. 'Ed25519' (never the
-    // polymorphic 'EdDSA', which 2.0 rejects). Verifiers that later use
-    // this cnf.jwk need it, so it stays in.
-    const { kty, crv, x, alg } = sigResult.publicKey
-    const ephemeral_jwk = { kty, crv, x, alg }
+    // Keep cnf.jwk minimal: kty, alg and the key's public members.
+    // httpsig 2.0 (RFC 9864) requires every JWK to carry a fully-specified
+    // alg; the hwk scheme transmits it, so sigResult.publicKey.alg is e.g.
+    // 'Ed25519' (never the polymorphic 'EdDSA', which 2.0 rejects), 'RS256'
+    // or 'ML-DSA-65'. Verifiers that later use this cnf.jwk need it, so it
+    // stays in.
+    const ephemeral_jwk = minimalPublicJwk(sigResult.publicKey)
+    if (!ephemeral_jwk) {
+        return problem(
+            reply, 401, 'invalid_key',
+            `unsupported hwk key type ${sigResult.publicKey.kty}`,
+        )
+    }
 
     const body = req.body || {}
     if (!body.agent_server || typeof body.agent_server !== 'string') {
