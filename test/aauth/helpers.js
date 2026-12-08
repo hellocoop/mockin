@@ -24,8 +24,9 @@ import { ISSUER } from '../../src/config.js'
 // ── Fake server identities ─────────────────────────────────────────────
 
 // httpsig 2.0 (RFC 9864): alg must be fully specified — 'Ed25519', never
-// the polymorphic 'EdDSA'.
-async function mintServer(url, kid, alg = 'Ed25519') {
+// the polymorphic 'EdDSA'. Also 'RS256' (2048-bit) and 'ML-DSA-65' (AKP,
+// RFC 9964; Node >= 24.7).
+export async function mintServer(url, kid, alg = 'Ed25519') {
     const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true })
     const publicJwk = await exportJWK(publicKey)
     publicJwk.kid = kid
@@ -103,9 +104,12 @@ export async function mintAgentToken({
     ttl = 600,
     // seconds added to iat (a positive value fakes an issuer clock ahead of ours)
     iatOffset = 0,
-    // -10 forbids the polymorphic 'EdDSA'; tests override this to prove
-    // mockin declines it.
-    alg = 'Ed25519',
+    // defaults to the signer's alg. -10 forbids the polymorphic 'EdDSA';
+    // tests override this to prove mockin declines it.
+    alg,
+    // the agent server key that signs: { kid, privateKey, publicJwk } from
+    // mintServer. Its public key must be in the trusted agent server JWKS.
+    signer = agentServer,
 } = {}) {
     const now = Math.floor(Date.now() / 1000) + iatOffset
     const payload = {
@@ -120,8 +124,10 @@ export async function mintAgentToken({
     }
     if (parent_agent) payload.parent_agent = parent_agent
     return await new SignJWT(payload)
-        .setProtectedHeader({ alg, typ: 'aa-agent+jwt', kid: agentServer.kid })
-        .sign(agentServer.privateKey)
+        .setProtectedHeader({
+            alg: alg || signer.publicJwk.alg, typ: 'aa-agent+jwt', kid: signer.kid,
+        })
+        .sign(signer.privateKey)
 }
 
 // -11 §Resource Token Structure: `ps`, `sub` and `presented_jti` are
@@ -155,6 +161,8 @@ export async function mintResourceToken({
     // 'both' = dual-emit (transition resources, @aauth/resource ≥2.1.0 —
     // what the fleet emits today).
     jti_claim = 'both',
+    // the resource server key that signs, as for mintAgentToken
+    signer = resourceServer,
 } = {}) {
     // Given the presented token, copy from it — the normal case. Pass
     // `false` for any field to omit it deliberately (what a resource
@@ -197,8 +205,10 @@ export async function mintResourceToken({
     if (r3_s256) payload.r3_s256 = r3_s256
     if (interaction_code) payload.interaction_code = interaction_code
     return await new SignJWT(payload)
-        .setProtectedHeader({ alg: 'Ed25519', typ: 'aa-resource+jwt', kid: resourceServer.kid })
-        .sign(resourceServer.privateKey)
+        .setProtectedHeader({
+            alg: signer.publicJwk.alg, typ: 'aa-resource+jwt', kid: signer.kid,
+        })
+        .sign(signer.privateKey)
 }
 
 // ── Endpoint discovery ─────────────────────────────────────────────────
@@ -407,7 +417,9 @@ export async function signedRequest({
 }
 
 // HWK scheme — bootstrap.
-export async function signedHwkRequest({ method, path, body, components }) {
+export async function signedHwkRequest({
+    method, path, body, components, signingKey,
+}) {
     const bodyStr = body === undefined
         ? undefined
         : typeof body === 'string' ? body : JSON.stringify(body)
@@ -416,6 +428,7 @@ export async function signedHwkRequest({ method, path, body, components }) {
         path,
         body: bodyStr,
         components,
+        signingKey,
         signatureKey: { type: 'hwk' },
     })
     return { headers, payload: bodyStr }
