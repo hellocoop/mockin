@@ -24,8 +24,8 @@ import { ISSUER } from '../../src/config.js'
 // ── Fake server identities ─────────────────────────────────────────────
 
 // httpsig 2.0 (RFC 9864): alg must be fully specified — 'Ed25519', never
-// the polymorphic 'EdDSA'. Also 'RS256' (2048-bit) and 'ML-DSA-65' (AKP,
-// RFC 9964; Node >= 24.7).
+// the polymorphic 'EdDSA'. Also 'RS256' (2048-bit) and 'ML-DSA-44',
+// 'ML-DSA-65' or 'ML-DSA-87' (AKP, RFC 9964; Node >= 24.7).
 export async function mintServer(url, kid, alg = 'Ed25519') {
     const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true })
     const publicJwk = await exportJWK(publicKey)

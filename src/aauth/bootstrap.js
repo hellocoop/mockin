@@ -158,7 +158,7 @@ export const bootstrap = async (req, reply) => {
     // httpsig 2.0 (RFC 9864) requires every JWK to carry a fully-specified
     // alg; the hwk scheme transmits it, so sigResult.publicKey.alg is e.g.
     // 'Ed25519' (never the polymorphic 'EdDSA', which 2.0 rejects), 'RS256'
-    // or 'ML-DSA-65'. Verifiers that later use this cnf.jwk need it, so it
+    // or an ML-DSA parameter set. Verifiers that later use this cnf.jwk need it, so it
     // stays in.
     const ephemeral_jwk = minimalPublicJwk(sigResult.publicKey)
     if (!ephemeral_jwk) {
