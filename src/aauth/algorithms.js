@@ -5,9 +5,9 @@
 // `EdDSA` identifier, or any symmetric algorithm. There is no transition
 // allowance, so an `EdDSA` JWT is rejected rather than tolerated.
 //
-// AAuth requires every party to verify RS256 and ML-DSA-65 (RFC 9964,
-// JWK kty `AKP`). Ed25519 stays accepted: it is what mockin signs with
-// today and what deployed agent providers still sign with.
+// AAuth verifiers accept RS256, ML-DSA-44, ML-DSA-65 and ML-DSA-87
+// (RFC 9964, JWK kty `AKP`). Ed25519 stays accepted: it is what mockin
+// signs with today and what deployed agent providers still sign with.
 //
 // `@hellocoop/httpsig` 2.0 already excludes `EdDSA` from its own
 // SignatureAlgorithm table, so this list covers the JWTs mockin verifies
@@ -17,21 +17,24 @@
 
 export const SIGNING_ALG = 'Ed25519'
 
-// jose verifies ML-DSA through WebCrypto, which Node has from 24.7.0.
-// `engines` still admits Node 22, which cannot, so ML-DSA-65 is accepted
-// and advertised only where the runtime can verify it.
-export const ML_DSA_65_SUPPORTED = (() => {
+// jose and httpsig verify ML-DSA through WebCrypto, which Node has from
+// 24.7.0. `engines` still admits Node 22, which cannot, so each ML-DSA
+// parameter set is accepted and advertised only where the runtime can
+// verify it. The WebCrypto algorithm name is the JOSE `alg`.
+export function runtimeVerifies(alg) {
     try {
-        return globalThis.SubtleCrypto?.supports?.('verify', 'ML-DSA-65') === true
+        return globalThis.SubtleCrypto?.supports?.('verify', alg) === true
     } catch {
         return false
     }
-})()
+}
+
+export const ML_DSA_ALGS = ['ML-DSA-65', 'ML-DSA-44', 'ML-DSA-87']
 
 export const ACCEPTED_JWT_ALGS = [
     SIGNING_ALG,
     'RS256',
-    ...(ML_DSA_65_SUPPORTED ? ['ML-DSA-65'] : []),
+    ...ML_DSA_ALGS.filter(runtimeVerifies),
 ]
 
 /**
