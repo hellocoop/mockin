@@ -37,6 +37,9 @@ The mock API at `PUT /mock/aauth` switches the simulated behaviours:
 | `error` / `error_endpoint` | inject a token endpoint error code, optionally scoped to `token`, `person`, `bootstrap` or `permission` |
 | `token_lifetime`, `claims`, `r3_grants`, `tenant` | shape the issued tokens (`r3_grants` takes `{ granted, per_call }`) |
 | `require_body_signing` | `false` accepts a body signature that does not cover `content-digest` and `content-type` |
+| `signing_alg` | `RS256` \| `ML-DSA-65` \| `Ed25519` forces what mockin signs every token and request with. `null` (the default) chooses per recipient, as below |
+
+Mockin signs per recipient, as Hellō's Wallet does: ML-DSA-65 when the recipient's `accept_signature_algs` lists it, RS256 otherwise, including a recipient that publishes no list or whose metadata cannot be fetched. Person, auth and bootstrap tokens are chosen by `aud`; the R3 fetch by the resource it calls. `/aauth/jwks.json` publishes the RS256 (2048-bit), ML-DSA-65 and Ed25519 keys, generated at startup; ML-DSA-65 needs Node 24.7 or later, and without it everything signs RS256.
 
 The auth token request (`POST /aauth/token/auth`) follows AAuth -11: `resource_token` and `presented_token` are REQUIRED. `presented_token` is the token the agent presented to the resource — the person token from `/aauth/token/person`, or on a step-up the auth token — and the resource token's `presented_jti` must name it. Mockin verifies the presented token under its own key (`aud` = the resource, `cnf.jwk` = the resource token's `agent_jkt`) and rejects any `ps` / `sub` / `mission_s256` / `tenant` mismatch with `invalid_resource_token`; a bad or missing presented token is `invalid_request`, `invalid_presented_token` or `expired_presented_token`. The auth token never outlives the presented token.
 

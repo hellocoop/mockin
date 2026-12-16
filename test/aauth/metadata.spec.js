@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import Fastify from 'fastify'
 import api from '../../src/api.js'
 import { ISSUER } from '../../src/config.js'
+import { SIGNING_KEYS } from '../../src/aauth/keys.js'
 
 const fastify = Fastify()
 api(fastify)
@@ -85,21 +86,31 @@ describe('AAuth Metadata & JWKS', function () {
     })
 
     describe('GET /aauth/jwks.json', function () {
-        it('returns the PS public key', async function () {
+        it('returns every PS public key, RS256 first', async function () {
             const response = await fastify.inject({
                 method: 'GET',
                 url: '/aauth/jwks.json',
             })
             expect(response.statusCode).to.equal(200)
             const data = response.json()
-            expect(data.keys).to.be.an('array').with.lengthOf(1)
-            const key = data.keys[0]
-            expect(key.kty).to.equal('OKP')
-            expect(key.crv).to.equal('Ed25519')
-            expect(key.alg).to.equal('Ed25519')
-            expect(key.kid).to.be.a('string')
-            expect(key.use).to.equal('sig')
-            expect(key).to.not.have.property('d') // private key never exposed
+            // ML-DSA-65 only where the runtime does WebCrypto ML-DSA.
+            const algs = SIGNING_KEYS['ML-DSA-65']
+                ? ['RS256', 'ML-DSA-65', 'Ed25519']
+                : ['RS256', 'Ed25519']
+            expect(data.keys.map((k) => k.alg)).to.deep.equal(algs)
+            const kty = { RS256: 'RSA', 'ML-DSA-65': 'AKP', Ed25519: 'OKP' }
+            for (const key of data.keys) {
+                expect(key.kty).to.equal(kty[key.alg])
+                expect(key.kid).to.be.a('string')
+                expect(key.use).to.equal('sig')
+                // private key never exposed
+                for (const m of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'priv']) {
+                    expect(key).to.not.have.property(m)
+                }
+            }
+            expect(new Set(data.keys.map((k) => k.kid)).size).to.equal(data.keys.length)
+            const rsa = data.keys[0]
+            expect(Buffer.from(rsa.n, 'base64url').length * 8).to.equal(2048)
         })
     })
 })

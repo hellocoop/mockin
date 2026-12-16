@@ -10,6 +10,9 @@
 import { getConfig } from './mock.js'
 
 const TTL_MS = 5 * 60 * 1000
+// Bounded, because signing now resolves a recipient mockin may not have
+// fetched (ps-signing.js): an unreachable one must not stall the response.
+const FETCH_TIMEOUT_MS = 5000
 const cache = new Map() // key = `${url}::${dwk}` → { metadata, jwks, expires }
 
 export const AGENT_DWK = 'aauth-agent.json'
@@ -35,7 +38,9 @@ async function loadEntity(serverUrl, dwk) {
         return { metadata: trusted.metadata, jwks: trusted.jwks }
     }
 
-    const metaRes = await fetch(wkUrl(serverUrl, dwk))
+    const metaRes = await fetch(wkUrl(serverUrl, dwk), {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    })
     if (!metaRes.ok) {
         throw new Error(`metadata fetch failed: ${metaRes.status}`)
     }
@@ -52,7 +57,9 @@ async function loadEntity(serverUrl, dwk) {
     }
     const jwksUri = metadata.jwks_uri
     if (!jwksUri) throw new Error('metadata missing jwks_uri')
-    const jwksRes = await fetch(jwksUri)
+    const jwksRes = await fetch(jwksUri, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    })
     if (!jwksRes.ok) throw new Error(`jwks fetch failed: ${jwksRes.status}`)
     const jwks = await jwksRes.json()
     return { metadata, jwks }

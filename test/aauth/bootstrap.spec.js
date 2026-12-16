@@ -84,6 +84,8 @@ describe('AAuth /aauth/bootstrap', function () {
 
         const header = decodeProtectedHeader(data.bootstrap_token)
         expect(header.typ).to.equal('aa-bootstrap+jwt')
+        // The agent server publishes no accept_signature_algs → RS256.
+        expect(header.alg).to.equal('RS256')
 
         const claims = decodeJwt(data.bootstrap_token)
         expect(claims.iss).to.equal(ISSUER)

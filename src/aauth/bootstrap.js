@@ -25,8 +25,8 @@ import {
 } from '@hellocoop/httpsig'
 
 import { ISSUER } from '../config.js'
-import { privateKey, kid } from './keys.js'
-import { SIGNING_ALG } from './algorithms.js'
+import { signingKeyFor } from './ps-signing.js'
+import { AGENT_DWK } from './entity-cache.js'
 import { directedSub } from './subject.js'
 import { getConfig, mockErrorFor } from './mock.js'
 import { checkBodySigning } from './verify-request.js'
@@ -79,10 +79,12 @@ export async function issueBootstrapToken({ agent_server, ephemeral_jwk }) {
         iat,
         exp: iat + BOOTSTRAP_TOKEN_TTL,
     }
+    // Signed for the agent server it names (ps-signing.js).
+    const key = await signingKeyFor(agent_server, AGENT_DWK)
     const bootstrap_token = await new SignJWT(payload)
-        .setProtectedHeader({ alg: SIGNING_ALG, typ: 'aa-bootstrap+jwt', kid })
+        .setProtectedHeader({ alg: key.alg, typ: 'aa-bootstrap+jwt', kid: key.kid })
         .setJti(randomUUID())
-        .sign(privateKey)
+        .sign(key.privateKey)
     return { bootstrap_token, expires_in: BOOTSTRAP_TOKEN_TTL }
 }
 

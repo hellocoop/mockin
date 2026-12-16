@@ -18,7 +18,8 @@
 import { createHash } from 'crypto'
 import { fetch as sigFetch } from '@hellocoop/httpsig'
 import { getConfig } from './mock.js'
-import { privateJwk, privateKey, kid } from './keys.js'
+import { signingKeyFor } from './ps-signing.js'
+import { RESOURCE_DWK } from './entity-cache.js'
 import { ISSUER } from '../config.js'
 
 export function sha256B64url(bytes) {
@@ -83,7 +84,15 @@ async function problemCode(response) {
     }
 }
 
-export async function fetchR3Document({ r3_uri, expected_s256 }) {
+/**
+ * @param {object} args
+ * @param {string} args.r3_uri
+ * @param {string} args.expected_s256
+ * @param {string} [args.resource] the resource that issued the resource
+ *                                  token; the fetch is signed for it
+ *                                  (ps-signing.js)
+ */
+export async function fetchR3Document({ r3_uri, expected_s256, resource }) {
     const trusted = getConfig().trusted_servers || {}
     // Tests can preload an R3 doc by URI to bypass network.
     for (const entry of Object.values(trusted)) {
@@ -105,16 +114,17 @@ export async function fetchR3Document({ r3_uri, expected_s256 }) {
         }
     }
 
+    const key = await signingKeyFor(resource, RESOURCE_DWK)
     let response
     try {
         response = await sigFetch(r3_uri, {
             method: 'GET',
-            signingKey: privateJwk,
-            signingCryptoKey: privateKey,
+            signingKey: key.privateJwk,
+            signingCryptoKey: key.privateKey,
             signatureKey: {
                 type: 'jwks_uri',
                 id: ISSUER,
-                kid,
+                kid: key.kid,
                 dwk: 'aauth-person.json',
             },
             components: ['@method', '@authority', '@path', 'signature-key'],
