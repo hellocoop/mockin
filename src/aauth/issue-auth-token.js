@@ -10,8 +10,8 @@ import { randomUUID } from 'crypto'
 import { SignJWT } from 'jose'
 
 import { ISSUER } from '../config.js'
-import { privateKey, kid } from './keys.js'
-import { SIGNING_ALG } from './algorithms.js'
+import { signingKeyFor } from './ps-signing.js'
+import { RESOURCE_DWK } from './entity-cache.js'
 import { directedSub } from './subject.js'
 import { getConfig } from './mock.js'
 import defaultUser from '../users.js'
@@ -158,10 +158,12 @@ export async function issueAuthToken({
         if (r3.per_call) tokenPayload.r3_per_call = r3.per_call
     }
 
+    // Signed for the resource it names (ps-signing.js).
+    const key = await signingKeyFor(resource_url, RESOURCE_DWK)
     const auth_token = await new SignJWT(tokenPayload)
-        .setProtectedHeader({ alg: SIGNING_ALG, typ: 'aa-auth+jwt', kid })
+        .setProtectedHeader({ alg: key.alg, typ: 'aa-auth+jwt', kid: key.kid })
         .setJti(randomUUID())
-        .sign(privateKey)
+        .sign(key.privateKey)
 
     return { auth_token, expires_in: lifetime }
 }

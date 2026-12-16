@@ -15,8 +15,8 @@ import { randomUUID } from 'crypto'
 import { SignJWT } from 'jose'
 
 import { ISSUER } from '../config.js'
-import { privateKey, kid } from './keys.js'
-import { SIGNING_ALG } from './algorithms.js'
+import { signingKeyFor } from './ps-signing.js'
+import { RESOURCE_DWK } from './entity-cache.js'
 import { directedSub } from './subject.js'
 import { recordPersonToken } from './person-token-store.js'
 
@@ -70,9 +70,11 @@ export async function issuePersonToken({
     if (mission_s256) payload.mission_s256 = mission_s256
     if (tenant) payload.tenant = tenant
 
+    // Signed for the resource it names (ps-signing.js).
+    const key = await signingKeyFor(resource, RESOURCE_DWK)
     const person_token = await new SignJWT(payload)
-        .setProtectedHeader({ alg: SIGNING_ALG, typ: 'aa-person+jwt', kid })
-        .sign(privateKey)
+        .setProtectedHeader({ alg: key.alg, typ: 'aa-person+jwt', kid: key.kid })
+        .sign(key.privateKey)
 
     // §Person Token Endpoint retention (jti, aud, exp) — for revocation.
     recordPersonToken({

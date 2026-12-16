@@ -188,6 +188,7 @@ export const token = async (req, reply) => {
         const fetched = await fetchR3Document({
             r3_uri: rt.r3.uri,
             expected_s256: rt.r3.s256,
+            resource: rt.resource_url,
         })
         if (fetched instanceof Error) {
             return problem(

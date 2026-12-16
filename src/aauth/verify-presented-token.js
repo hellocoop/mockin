@@ -29,7 +29,7 @@
 
 import * as jose from 'jose'
 import { ISSUER } from '../config.js'
-import { publicJwk } from './keys.js'
+import { PUBLIC_JWKS } from './keys.js'
 import { ACCEPTED_JWT_ALGS, checkJwtAlg } from './algorithms.js'
 import { getEntity, PERSON_DWK } from './entity-cache.js'
 import { IAT_SKEW_SECONDS } from './verify-agent-token.js'
@@ -95,7 +95,7 @@ export async function verifyPresentedToken(presentedTokenStr, rt) {
                 `presented_token dwk must be ${PERSON_DWK}, got ${payload.dwk}`,
             )
         }
-        keyset = jose.createLocalJWKSet({ keys: [publicJwk] })
+        keyset = jose.createLocalJWKSet({ keys: [...PUBLIC_JWKS] })
     } else {
         if (payload.dwk !== ACCESS_DWK) {
             return fail(

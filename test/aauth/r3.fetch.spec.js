@@ -19,10 +19,14 @@ import { expect } from 'chai'
 import { verify as httpsigVerify, createKeyResolver } from '@hellocoop/httpsig'
 
 import { fetchR3Document } from '../../src/aauth/r3.js'
-import { publicJwk, kid as MOCKIN_KID } from '../../src/aauth/keys.js'
+import { resetEntityCache } from '../../src/aauth/entity-cache.js'
+import { PUBLIC_JWKS, SIGNING_KEYS } from '../../src/aauth/keys.js'
 import { ISSUER } from '../../src/config.js'
 
-const R3_URI = 'https://rs.test.example/r3/abc'
+const RESOURCE = 'https://rs.test.example'
+const R3_URI = `${RESOURCE}/r3/abc`
+// No recipient metadata → RS256 (ps-signing.js).
+const MOCKIN_KID = SIGNING_KEYS.RS256.kid
 // R3 -02 removed the document's `version` field.
 const SAMPLE_DOC = {
     vocabulary: 'urn:aauth:vocabulary:openapi',
@@ -50,9 +54,13 @@ describe('aauth/r3.fetchR3Document — signed R3 fetch', function () {
     afterEach(function () {
         globalThis.fetch = realFetch
         captured = undefined
+        // Each test serves different resource metadata.
+        resetEntityCache()
     })
 
-    function installStub({ docBytes, on401 = false }) {
+    // resourceMetadata: what the resource's aauth-resource.json serves;
+    // omitted, the resource publishes no metadata (404).
+    function installStub({ docBytes, on401 = false, resourceMetadata }) {
         captured = null
         globalThis.fetch = async (url, init) => {
             // httpsig.fetch passes a URL instance; well-known/JWKS pulls
@@ -69,7 +77,17 @@ describe('aauth/r3.fetchR3Document — signed R3 fetch', function () {
                 })
             }
             if (u === `${ISSUER}/aauth/jwks.json`) {
-                return jsonResponse({ keys: [publicJwk] })
+                return jsonResponse({ keys: PUBLIC_JWKS })
+            }
+            // The resource's own metadata, which the signer reads to
+            // choose an alg.
+            if (u === `${RESOURCE}/.well-known/aauth-resource.json`) {
+                return resourceMetadata
+                    ? jsonResponse(resourceMetadata)
+                    : new Response('not found', { status: 404 })
+            }
+            if (u === `${RESOURCE}/.well-known/jwks.json`) {
+                return jsonResponse({ keys: [] })
             }
             // R3 endpoint — capture the request so the test can inspect
             // headers, then optionally 401 (to pre-fix behavior) or
@@ -152,6 +170,58 @@ describe('aauth/r3.fetchR3Document — signed R3 fetch', function () {
             kid: MOCKIN_KID,
             dwk: 'aauth-person.json',
         })
+    })
+
+    async function verifyCaptured() {
+        const url = new URL(R3_URI)
+        return httpsigVerify({
+            method: 'GET',
+            authority: url.host,
+            path: url.pathname,
+            query: '',
+            headers: captured.headers,
+        }, { keyResolver: createKeyResolver({ requireHttps: false }) })
+    }
+
+    const mlDsa65 = SIGNING_KEYS['ML-DSA-65']
+
+    ;(mlDsa65 ? it : it.skip)('signs ML-DSA-65 for a resource that lists it', async function () {
+        const docBytes = JSON.stringify(SAMPLE_DOC)
+        const expected_s256 = await sha256B64url(docBytes)
+        installStub({
+            docBytes,
+            resourceMetadata: {
+                issuer: RESOURCE,
+                jwks_uri: `${RESOURCE}/.well-known/jwks.json`,
+                accept_signature_algs: ['ML-DSA-65', 'RS256'],
+            },
+        })
+
+        const result = await fetchR3Document({ r3_uri: R3_URI, expected_s256, resource: RESOURCE })
+        expect(result, result instanceof Error ? result.message : '').to.not.be.an.instanceof(Error)
+        expect(captured.headers['signature-key']).to.include(`kid=${JSON.stringify(mlDsa65.kid)}`)
+        const verifyResult = await verifyCaptured()
+        expect(verifyResult.verified, verifyResult.error).to.equal(true)
+        expect(verifyResult.jwks_uri.kid).to.equal(mlDsa65.kid)
+    })
+
+    it('signs RS256 for a resource whose list has no ML-DSA-65', async function () {
+        const docBytes = JSON.stringify(SAMPLE_DOC)
+        const expected_s256 = await sha256B64url(docBytes)
+        installStub({
+            docBytes,
+            resourceMetadata: {
+                issuer: RESOURCE,
+                jwks_uri: `${RESOURCE}/.well-known/jwks.json`,
+                accept_signature_algs: ['Ed25519', 'ML-DSA-44'],
+            },
+        })
+
+        const result = await fetchR3Document({ r3_uri: R3_URI, expected_s256, resource: RESOURCE })
+        expect(result, result instanceof Error ? result.message : '').to.not.be.an.instanceof(Error)
+        expect(captured.headers['signature-key']).to.include(`kid=${JSON.stringify(SIGNING_KEYS.RS256.kid)}`)
+        const verifyResult = await verifyCaptured()
+        expect(verifyResult.verified, verifyResult.error).to.equal(true)
     })
 
     it('surfaces a 401 from the resource as an Error (regression)', async function () {

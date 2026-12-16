@@ -53,7 +53,8 @@ describe('AAuth auth_token_endpoint — identity flow (no R3)', function () {
         expect(data.expires_in).to.equal(3600)
 
         const header = decodeProtectedHeader(data.auth_token)
-        expect(header.alg).to.equal('Ed25519')
+        // The resource publishes no accept_signature_algs → RS256.
+        expect(header.alg).to.equal('RS256')
         expect(header.typ).to.equal('aa-auth+jwt')
         expect(header.kid).to.be.a('string')
 
@@ -91,7 +92,7 @@ describe('AAuth auth_token_endpoint — identity flow (no R3)', function () {
         const { payload: verified } = await jwtVerify(
             response.json().auth_token,
             localJwks,
-            { algorithms: ['Ed25519'] },
+            { algorithms: ['RS256'] },
         )
         expect(verified.iss).to.equal(ISSUER)
     })

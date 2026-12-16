@@ -171,7 +171,9 @@ describe('AAuth auth_token_endpoint — errors', function () {
 
         it('400 clock_skew when the presented token iat is ahead of our clock', async function () {
             const { person_token, claims } = await getPersonToken(fastify)
-            const { privateJwk } = await import('../../src/aauth/keys.js')
+            // mockin's Ed25519 key: one it publishes, so the presented
+            // token verifies, though it signs with it only when forced.
+            const { privateJwk } = (await import('../../src/aauth/keys.js')).SIGNING_KEYS.Ed25519
             const { importJWK } = await import('jose')
             const key = await importJWK(privateJwk, 'Ed25519')
             const now = Math.floor(Date.now() / 1000)
@@ -263,7 +265,9 @@ describe('AAuth auth_token_endpoint — errors', function () {
 
         it('rejects an expired presented token with expired_presented_token', async function () {
             const { person_token, claims } = await getPersonToken(fastify)
-            const { privateJwk } = await import('../../src/aauth/keys.js')
+            // mockin's Ed25519 key: one it publishes, so the presented
+            // token verifies, though it signs with it only when forced.
+            const { privateJwk } = (await import('../../src/aauth/keys.js')).SIGNING_KEYS.Ed25519
             const { importJWK } = await import('jose')
             const key = await importJWK(privateJwk, 'Ed25519')
             const stale = await new SignJWT({ ...claims, iat: claims.iat - 7200, exp: claims.iat - 3600 })
@@ -425,7 +429,9 @@ describe('AAuth auth_token_endpoint — errors', function () {
 
         it('caps the auth token at the presented token exp', async function () {
             const { person_token, claims } = await getPersonToken(fastify)
-            const { privateJwk } = await import('../../src/aauth/keys.js')
+            // mockin's Ed25519 key: one it publishes, so the presented
+            // token verifies, though it signs with it only when forced.
+            const { privateJwk } = (await import('../../src/aauth/keys.js')).SIGNING_KEYS.Ed25519
             const { importJWK } = await import('jose')
             const key = await importJWK(privateJwk, 'Ed25519')
             const now = Math.floor(Date.now() / 1000)

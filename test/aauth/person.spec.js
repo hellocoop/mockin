@@ -54,7 +54,8 @@ describe('AAuth person_token_endpoint', function () {
         expect(expires_in).to.be.a('number')
 
         const header = decodeProtectedHeader(person_token)
-        expect(header.alg).to.equal('Ed25519')
+        // The resource publishes no accept_signature_algs → RS256.
+        expect(header.alg).to.equal('RS256')
         expect(header.typ).to.equal('aa-person+jwt')
         expect(header.kid).to.be.a('string')
 
@@ -84,7 +85,7 @@ describe('AAuth person_token_endpoint', function () {
         })).json()
         const { person_token } = await getPersonToken(fastify)
         const { payload } = await jwtVerify(person_token, createLocalJWKSet(jwks), {
-            algorithms: ['Ed25519'],
+            algorithms: ['RS256'],
         })
         expect(payload.iss).to.equal(ISSUER)
     })
